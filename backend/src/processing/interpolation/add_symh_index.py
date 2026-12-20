@@ -1,31 +1,4 @@
-from pathlib import Path
-
 import pandas as pd
-
-
-def add_symh_index_to_available_data(
-    *,
-    symh_path: Path,
-    available_data_path: Path,
-    symh_column: str = "SYMH",
-) -> pd.DataFrame:
-    """
-    Adds Kyoto SYM-H index values to available_data and overwrites available_data parquet.
-
-    The SYM-H series is limited to the time range of available_data, interpolated onto
-    available_data["Time"], and saved back to `available_data_path`.
-    """
-
-    symh_path = Path(symh_path)
-    available_data_path = Path(available_data_path)
-
-    symh_data = pd.read_parquet(symh_path)
-    available_data = pd.read_parquet(available_data_path)
-
-    result = interpolate_symh_index(available_data=available_data, symh_data=symh_data, symh_column=symh_column)
-    result.reset_index(drop=True).to_parquet(available_data_path)
-
-    return result
 
 
 def interpolate_symh_index(
@@ -56,7 +29,9 @@ def interpolate_symh_index(
 
     time_start = result["Time"].min()
     time_end = result["Time"].max()
-    symh_working = symh_working[(symh_working["Time"] >= time_start) & (symh_working["Time"] <= time_end)]
+    # Соседние минутные отсчёты нужны, если край окна не совпадает с сеткой Kyoto.
+    margin = pd.Timedelta(minutes=2)
+    symh_working = symh_working[(symh_working["Time"] >= time_start - margin) & (symh_working["Time"] <= time_end + margin)]
     if symh_working.empty:
         raise ValueError(f"SYM-H data does not overlap available_data time range: {time_start} — {time_end}")
 

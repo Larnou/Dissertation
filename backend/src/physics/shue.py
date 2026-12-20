@@ -1,12 +1,25 @@
 import numpy as np
 
 
+# Границы отсечения кодов пропуска OMNI. Реальный солнечный ветер лежит далеко внутри них.
+_BZ_ABS_MAX_NT = 2000.0
+_DP_MAX_NPA = 2000.0
+
+
 class ShueModel:
     """
-    Магнетопауза Shue et al. (1998): радиус r(θ) в Earth radii (R_E).
+    Магнетопауза Shue et al. (1997): радиус r(θ) в Earth radii (R_E).
 
-    Входной DataFrame должен содержать GSM_X/Y/Z [km], Bz [nT], FP (динамическое давление) [nPa].
+    Форма r = r0 (2 / (1 + cos θ))^α совпадает со статьёй 1998 года,
+    но r0(Bz) и α(Bz, Dp) здесь — кусочно-линейные коэффициенты 1997 года,
+    а не tanh/ln-формулы Shue et al. (1998).
+
+    Входной DataFrame должен содержать GSM_X/Y/Z, Bz [nT], FP (динамическое давление) [nPa].
     Угол θ отсчитывается от оси Sun–Earth (+X GSM); cos θ = x / |r|.
+    При Dp <= 0, нечисловых входах или |Bz|, Dp заведомо вне солнечного ветра r0 = nan.
+
+    Note:
+        При Bz < −11.4/0.14 нТл модель 1997 даёт r0 < 0. Модель 1998 этого не делает.
     """
 
     def __init__(self, data):
@@ -19,19 +32,34 @@ class ShueModel:
     @staticmethod
     def get_r0(bz, dp):
         """
-        Standoff distance r0 [R_E] как функция Bz [nT] и динамического давления DP [nPa].
+        Подошедшее расстояние r0 [R_E] по Shue et al. (1997).
+
+        При Bz < 0: r0 = (11.4 + 0.14 Bz) Dp^(-1/6.6).
+        При Bz >= 0: r0 = (11.4 + 0.013 Bz) Dp^(-1/6.6).
+        Bz в нТл, Dp в нПа. Нефизичные и нечисловые входы дают nan, не 0.
+
+        Args:
+            bz: Bz GSM, нТл.
+            dp: динамическое давление, нПа.
+
+        Returns:
+            r0 в R_E. nan, если давление неположительно или вход не является солнечным ветром.
         """
 
-        condition_list = [
-            {"condition": bz < 0, "value": 11.4 + 0.14 * bz},
-            {"condition": bz >= 0, "value": 11.4 + 0.013 * bz},
-        ]
-
-        conditions = [item["condition"] for item in condition_list]
-        values = [item["value"] for item in condition_list]
-        output = np.select(conditions, values, default=0)
-
-        return output * (dp ** (-1 / 6.6))
+        bz_values = np.asarray(bz, dtype=np.float64)
+        dp_values = np.asarray(dp, dtype=np.float64)
+        base = np.where(bz_values < 0.0, 11.4 + 0.14 * bz_values, 11.4 + 0.013 * bz_values)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            pressure_factor = np.power(dp_values, -1.0 / 6.6)
+        r0 = base * pressure_factor
+        invalid = (
+            ~np.isfinite(bz_values)
+            | ~np.isfinite(dp_values)
+            | (dp_values <= 0.0)
+            | (np.abs(bz_values) > _BZ_ABS_MAX_NT)
+            | (dp_values > _DP_MAX_NPA)
+        )
+        return np.where(invalid, np.nan, r0)
 
     @staticmethod
     def get_alpha(bz, dp):

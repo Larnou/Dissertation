@@ -1,6 +1,5 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from math import floor
 
 import numpy as np
 import pandas as pd
@@ -20,9 +19,6 @@ class DistributionBuckets:
     ga: Grid
     gr: Grid
     beta: Grid
-    ja: Grid
-    jf: Grid
-    jr: Grid
 
     def as_grids(self) -> dict[str, Grid]:
         """
@@ -37,9 +33,6 @@ class DistributionBuckets:
             "G_a": self.ga,
             "G_r": self.gr,
             "Beta": self.beta,
-            "J_f": self.jf,
-            "J_a": self.ja,
-            "J_r": self.jr,
         }
 
 
@@ -56,6 +49,16 @@ class Distributions:
         "G_f",
         "G_a",
         "G_r",
+        "beta",
+    )
+    _VALUE_COLUMNS: tuple[str, ...] = (
+        "H_f",
+        "H_a",
+        "H_r",
+        "G_f",
+        "G_a",
+        "G_r",
+        "beta",
     )
 
     def _empty_grid(self) -> Grid:
@@ -75,9 +78,16 @@ class Distributions:
         ga = self._empty_grid()
         gr = self._empty_grid()
         beta = self._empty_grid()
-        ja = self._empty_grid()
-        jf = self._empty_grid()
-        jr = self._empty_grid()
+
+        grids = {
+            "H_f": hf,
+            "H_a": ha,
+            "H_r": hr,
+            "G_f": gf,
+            "G_a": ga,
+            "G_r": gr,
+            "beta": beta,
+        }
 
         for dataset in progress_bar(datasets, desc="[distribution] расчёт H/G распределений"):
             if dataset.empty:
@@ -88,25 +98,22 @@ class Distributions:
             if prepared.empty:
                 continue
 
-            for row in prepared.itertuples(index=False):
-                l_index = floor(row.L)
-                r_index = floor(row.MLT)
-                if not (0 <= l_index < self.lshell_range and 0 <= r_index < self.radian_range):
-                    continue
-
-                hf[l_index][r_index].append(float(row.H_f))
-                ha[l_index][r_index].append(float(row.H_a))
-                hr[l_index][r_index].append(float(row.H_r))
-                gf[l_index][r_index].append(float(row.G_f))
-                ga[l_index][r_index].append(float(row.G_a))
-                gr[l_index][r_index].append(float(row.G_r))
-                beta[l_index][r_index].append(float(row.beta))
-                jf[l_index][r_index].append(float(row.J_f))
-                jr[l_index][r_index].append(float(row.J_r))
-                ja[l_index][r_index].append(float(row.J_a))
+            l_index = np.floor(prepared["L"].to_numpy(dtype=float)).astype(int)
+            mlt_index = np.floor(prepared["MLT"].to_numpy(dtype=float)).astype(int)
+            in_grid = (
+                (l_index >= 0)
+                & (l_index < self.lshell_range)
+                & (mlt_index >= 0)
+                & (mlt_index < self.radian_range)
+            )
+            for column in self._VALUE_COLUMNS:
+                values = prepared[column].to_numpy(dtype=float)
+                mask = in_grid & np.isfinite(values)
+                for l_i, m_i, value in zip(l_index[mask], mlt_index[mask], values[mask], strict=True):
+                    grids[column][int(l_i)][int(m_i)].append(float(value))
 
 
-        return DistributionBuckets(hf=hf, ha=ha, hr=hr, gf=gf, ga=ga, gr=gr, beta=beta, ja=ja, jr=jr, jf=jf)
+        return DistributionBuckets(hf=hf, ha=ha, hr=hr, gf=gf, ga=ga, gr=gr, beta=beta)
 
     def reduce(self, grid: Grid, reducer: Reducer) -> np.ndarray:
         distribution = np.full((self.lshell_range, self.radian_range), -1.0, dtype=float)
@@ -138,7 +145,4 @@ class Distributions:
             "G_a": self.reduce(buckets.ga, reducer),
             "G_r": self.reduce(buckets.gr, reducer),
             "Beta": self.reduce(buckets.beta, reducer),
-            "J_f": self.reduce(buckets.jf, reducer),
-            "J_a": self.reduce(buckets.ja, reducer),
-            "J_r": self.reduce(buckets.jr, reducer),
         }

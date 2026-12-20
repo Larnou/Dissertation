@@ -27,7 +27,9 @@ def _extract_sector_values(hdata: np.ndarray, l_range: tuple[int, int], mlt_rang
         selected = selected_rows[:, mlt_start:mlt_end]
 
     values = selected.astype(float).ravel()
-    return values[~np.isnan(values)]
+    values = values[np.isfinite(values)]
+    # -1 — пустая ячейка матрицы распределения, не значение H/G/β.
+    return values[values != -1.0]
 
 
 def show_hist_by_lmlt_range(
@@ -65,7 +67,7 @@ def show_hist_by_lmlt_range(
     ax.tick_params(axis="y", which="minor", color="black", length=4, width=1, labelsize=14)
     ax.tick_params(axis="x", which="major", color="black", length=8, width=2, labelsize=14)
     ax.tick_params(axis="x", which="minor", color="black", length=4, width=1, labelsize=14)
-    ax.set_title(f"H parameter for MLT={mlt_range[0]}-{mlt_range[1]} ({component})", size=16)
+    ax.set_title(f"{parameter}{component} parameter for MLT={mlt_range[0]}-{mlt_range[1]} ({component})", size=16)
     ax.legend(fontsize=12)
 
 
@@ -80,10 +82,10 @@ def show_hist_sectors(
     fig, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(10, 10), layout="constrained")
     l_range = (lfrom, lto)
 
-    show_hist_by_lmlt_range(ax1, data, l_range, (3, 9), component)
-    show_hist_by_lmlt_range(ax2, data, l_range, (9, 15), component)
-    show_hist_by_lmlt_range(ax3, data, l_range, (15, 21), component)
-    show_hist_by_lmlt_range(ax4, data, l_range, (21, 3), component)
+    show_hist_by_lmlt_range(ax1, data, l_range, (3, 9), "H", component)
+    show_hist_by_lmlt_range(ax2, data, l_range, (9, 15), "H", component)
+    show_hist_by_lmlt_range(ax3, data, l_range, (15, 21), "H", component)
+    show_hist_by_lmlt_range(ax4, data, l_range, (21, 3), "H", component)
 
     resolved_output = Path(output_path) if output_path else Path(f"h{component}_per_mlt_l{lfrom}-l{lto}.svg")
     if output_path is not None:

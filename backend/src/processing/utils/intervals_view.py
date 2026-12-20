@@ -26,6 +26,7 @@ RULES: dict[Instrument | DerivedDataset, AvailabilityRule] = {
     Instrument.SSC: AvailabilityRule("GSM_X", 90, 3600),
     Instrument.STA: AvailabilityRule("GSM_Vsx", 90, 3600),
     Instrument.OMNI: AvailabilityRule("FP", 90, 3600),
+    Instrument.MOM: AvailabilityRule("Ion_density", 45, 3600),
     DerivedDataset.SHUE: AvailabilityRule("r", 90, 3600),
     DerivedDataset.BETA: AvailabilityRule("beta", 45, 3600),
 }

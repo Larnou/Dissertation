@@ -55,3 +55,31 @@ def build_shue_dataset(*, ssc_data: pd.DataFrame, omn_data: pd.DataFrame) -> pd.
 
     bordered_dataset = dataset[(dataset["L"] >= SHUE_MIN_L) & (dataset["L"] <= dataset["r"])].reset_index(drop=True)
     return bordered_dataset
+
+
+def add_magnetopause_radius(dataframe: pd.DataFrame) -> pd.DataFrame:
+    """
+    Считает радиус магнетопаузы Shue на уже совмещённой таблице.
+
+    Нужны GSM_X/Y/Z, FP и Bz_GSM. Результат пишется в колонку r.
+
+    Args:
+        dataframe: интерполированное окно с координатами аппарата и OMNI.
+    """
+
+    result = dataframe.copy()
+    model_input = result.rename(columns={"Bz_GSM": "Bz"})
+    result["r"] = ShueModel(model_input).model()
+    return result
+
+
+def filter_inside_magnetosphere(dataframe: pd.DataFrame) -> pd.DataFrame:
+    """
+    Оставляет строки внутри магнитосферы: L >= 4 и L <= r.
+
+    Args:
+        dataframe: таблица с колонками L и r.
+    """
+
+    inside = (dataframe["L"] >= SHUE_MIN_L) & (dataframe["L"] <= dataframe["r"])
+    return dataframe.loc[inside].reset_index(drop=True)

@@ -3,7 +3,7 @@
 """
 
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import datetime
 import sys
 from typing import Any, TypeVar
 
@@ -24,11 +24,11 @@ TQDM_DEFAULTS: dict[str, Any] = {
 
 def format_progress_description(desc: str) -> str:
     """
-    Формирует описание progress-бара в стиле строки лога.
+    Формирует описание progress-бара в том же виде, что и строка loguru.
     """
 
-    timestamp = datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-    return f"{timestamp} | INFO | {desc}"
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    return f"{timestamp} | {'INFO': <7} | {desc}"
 
 
 def progress_bar(iterable: Iterable[T], desc: str, **kwargs: Any) -> tqdm:

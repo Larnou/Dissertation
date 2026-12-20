@@ -1,4 +1,3 @@
-import numpy as np
 import pandas as pd
 
 from backend.src.physics.beta import BetaModel
@@ -22,8 +21,8 @@ def build_beta_dataset(
     не готовое β: β здесь считается заново из давления и |B|. Передать только ``Time`` и ``beta``
     нельзя — для восстановления давления недостаточно данных.
 
-    Пайплайн ``get_data`` подает результат сюда в список сырых датасетов (рядом с ``shue_data`` с
-    колонкой ``r``): в merge попадает уже колонка ``beta``, без ``Ion_pressure``.
+    Нужен для предварительной диагностики интервалов β. В ``available_data`` β
+    считается уже после общей интерполяции измерений.
     """
 
     tolerance = BETA_MATCH_TOLERANCE if match_tolerance is None else match_tolerance
@@ -37,8 +36,8 @@ def build_beta_dataset(
         )
 
     mom_sub = mom[["Time", pressure_column, "Ion_density"]].copy()
-    # if pressure_column != "Ion_pressure":
-    #     mom_sub = mom_sub.rename(columns={pressure_column: "Ion_pressure"})
+    if pressure_column != "Ion_pressure":
+        mom_sub = mom_sub.rename(columns={pressure_column: "Ion_pressure"})
 
     merged = pd.merge_asof(
         left=fgm,
@@ -58,3 +57,19 @@ def build_beta_dataset(
             "density": merged["Ion_density"],
         }
     )
+
+
+def add_beta_and_density(dataframe: pd.DataFrame) -> pd.DataFrame:
+    """
+    Считает β на уже интерполированной сетке.
+
+    Концентрация берётся из Ion_density и пишется в density.
+
+    Args:
+        dataframe: окно с Ion_pressure, Ion_density и GSM_B*.
+    """
+
+    result = dataframe.copy()
+    result["density"] = result["Ion_density"]
+    result["beta"] = BetaModel(result, pressure_column="Ion_pressure").model()
+    return result

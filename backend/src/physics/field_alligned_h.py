@@ -1,9 +1,8 @@
-from datetime import timedelta
-
 import numpy as np
 import pandas as pd
 
 from backend.src.config import HParameterConfig, WindowFilterConfig
+from backend.src.processing.utils.centered_time_mean import centered_time_mean
 
 _B_NORM_EPS = 1e-12
 _ECONV_SCALE = 1000.0  # (km/s)·nT → mV/m
@@ -31,11 +30,11 @@ class FAHCalculator:
             h_parameter: пороги шума E и −V×B [мВ/м].
         """
 
-        self.data = dataframe
+        self.time_key = "Time"
+        self.data = dataframe.sort_values(self.time_key).reset_index(drop=True)
         self.window_sec = int(window_filter.high_pass)
         self.noise_e = float(h_parameter.noise_e)
         self.noise_vb = float(h_parameter.noise_vb)
-        self.time_key = "Time"
 
     @staticmethod
     def vector_length(comp_list):
@@ -45,32 +44,18 @@ class FAHCalculator:
 
         return np.sqrt(comp_list[0] ** 2 + comp_list[1] ** 2 + comp_list[2] ** 2)
 
-    def get_interval_borders(self):
-        """
-        Число точек в окне тренда и его половина, оценённые по первым window_sec секундам ряда.
-        """
-
-        start_time = self.data[self.time_key].iloc[0]
-        end_window = start_time + timedelta(seconds=self.window_sec)
-        df_window = self.data.loc[self.data[self.time_key] < end_window]
-        interval = len(df_window)
-        half_interval = int(interval / 2)
-        return interval, half_interval
-
     def sliding_mean(self, series):
         """
-        Симметричное скользящее среднее; края заполняются nan.
+        Центрированное среднее по времени за window_sec секунд.
+
+        Вес точки задаётся её меткой времени, а не номером строки.
+        Края без полного окна заполняются nan.
         """
 
-        interval, _ = self.get_interval_borders()
-        if interval < 1:
-            return np.full(len(series), np.nan, dtype=float)
-
-        conv = np.convolve(series, np.ones(interval), "valid") / interval
-        pad_left = (interval - 1) // 2
-        pad_right = interval - 1 - pad_left
-        padded = np.pad(conv, (pad_left, pad_right), mode="constant", constant_values=np.nan)
-        return padded
+        time = pd.to_datetime(self.data[self.time_key], utc=True, errors="coerce")
+        if time.isna().any():
+            raise ValueError("В столбце Time есть некорректные метки.")
+        return centered_time_mean(time, np.asarray(series, dtype=np.float64), float(self.window_sec))
 
     def compute_trend_field(self):
         """
@@ -93,7 +78,7 @@ class FAHCalculator:
         """
         Ортонормированный базис (e_f, e_a, e_r) по B и координатам спутника.
 
-        e_f ‖ B, e_a ∝ r × e_f, e_r = e_a × e_f; при |B|≈0 или |r×B|≈0 — nan.
+        e_f ‖ B, e_a ∝ r × e_f, e_r = e_f × e_a (наружу от Земли); при |B|≈0 или |r×B|≈0 — nan.
         """
 
         Bx = b_field_df["GSM_Bx"]
@@ -119,9 +104,9 @@ class FAHCalculator:
         ea_z = ea_z / safe_eanorm
         ea = pd.DataFrame({"x": ea_x, "y": ea_y, "z": ea_z})
 
-        er_x = ea_y * ef_z - ea_z * ef_y
-        er_y = ea_z * ef_x - ea_x * ef_z
-        er_z = ea_x * ef_y - ea_y * ef_x
+        er_x = ef_y * ea_z - ef_z * ea_y
+        er_y = ef_z * ea_x - ef_x * ea_z
+        er_z = ef_x * ea_y - ef_y * ea_x
         er = pd.DataFrame({"x": er_x, "y": er_y, "z": er_z})
 
         return ef, ea, er
@@ -177,14 +162,18 @@ class FAHCalculator:
         Проекции E, E_conv и V на fa-базис после обрезки краёв окна тренда.
         """
 
-        interval, half_interval = self.get_interval_borders()
-        if half_interval == 0:
+        trend_df = self.compute_trend_field()
+        valid = (
+            np.isfinite(trend_df["GSM_Bx"].to_numpy(dtype=float))
+            & np.isfinite(trend_df["GSM_By"].to_numpy(dtype=float))
+            & np.isfinite(trend_df["GSM_Bz"].to_numpy(dtype=float))
+        )
+        if int(np.count_nonzero(valid)) < 3:
             raise ValueError("Окно слишком мало для расчёта скользящего среднего.")
 
-        df_cut = self.data.iloc[half_interval:-half_interval].reset_index(drop=True)
-        trend_df = self.compute_trend_field()
-        trend_cut = trend_df.iloc[half_interval:-half_interval].reset_index(drop=True)
-        coords_cut = self.data[["GSM_X", "GSM_Y", "GSM_Z"]].iloc[half_interval:-half_interval].reset_index(drop=True)
+        df_cut = self.data.loc[valid].reset_index(drop=True)
+        trend_cut = trend_df.loc[valid].reset_index(drop=True)
+        coords_cut = self.data.loc[valid, ["GSM_X", "GSM_Y", "GSM_Z"]].reset_index(drop=True)
 
         ef, ea, er = self.compute_fa_basis(trend_cut, coords_cut)
 
@@ -192,7 +181,7 @@ class FAHCalculator:
         E_meas.columns = ["x", "y", "z"]
 
         Econv_full = self.compute_econv()
-        Econv_cut = Econv_full.iloc[half_interval:-half_interval].reset_index(drop=True)
+        Econv_cut = Econv_full.loc[valid].reset_index(drop=True)
         Econv_cut.columns = ["x", "y", "z"]
 
         V_meas = df_cut[["GSM_Vix", "GSM_Viy", "GSM_Viz"]]
@@ -246,9 +235,9 @@ class FAHCalculator:
             amp_f = np.sqrt(E_f ** 2 + X_f ** 2)
             amp_a = np.sqrt(E_a ** 2 + X_a ** 2)
             amp_r = np.sqrt(E_r ** 2 + X_r ** 2)
-            mask_f = amp_f > delta
-            mask_a = amp_a > delta
-            mask_r = amp_r > delta
+            mask_f = np.asarray(amp_f > delta, dtype=bool)
+            mask_a = np.asarray(amp_a > delta, dtype=bool)
+            mask_r = np.asarray(amp_r > delta, dtype=bool)
 
             H_f = np.full_like(E_f, np.nan, dtype=float)
             H_a = np.full_like(E_a, np.nan, dtype=float)
@@ -257,6 +246,9 @@ class FAHCalculator:
             H_f[mask_f] = (E_f[mask_f] - X_f[mask_f]) ** 2 / (E_f[mask_f] ** 2 + X_f[mask_f] ** 2 + eps)
             H_a[mask_a] = (E_a[mask_a] - X_a[mask_a]) ** 2 / (E_a[mask_a] ** 2 + X_a[mask_a] ** 2 + eps)
             H_r[mask_r] = (E_r[mask_r] - X_r[mask_r]) ** 2 / (E_r[mask_r] ** 2 + X_r[mask_r] ** 2 + eps)
+            G_f = np.where(mask_f, np.asarray(G_f, dtype=float), np.nan)
+            G_a = np.where(mask_a, np.asarray(G_a, dtype=float), np.nan)
+            G_r = np.where(mask_r, np.asarray(G_r, dtype=float), np.nan)
         else:
             H_f = (E_f - X_f) ** 2 / (E_f ** 2 + X_f ** 2 + eps)
             H_a = (E_a - X_a) ** 2 / (E_a ** 2 + X_a ** 2 + eps)

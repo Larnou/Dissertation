@@ -24,5 +24,33 @@ class TestMergeOnTimeAxis(unittest.TestCase):
         self.assertEqual(merged["r"].tolist(), [8.0, 8.1])
 
 
+class TestCyclicInterpolation(unittest.TestCase):
+    def test_midnight_crossing_stays_near_zero_mlt(self) -> None:
+        start = pd.Timestamp("2017-01-01 00:00:00")
+        end = start + pd.Timedelta(minutes=2)
+        middle = start + pd.Timedelta(minutes=1)
+        ssc = pd.DataFrame({"Time": [start, end], "Longitude": [170.0, -170.0], "L": [6.0, 6.1]})
+        other = pd.DataFrame({"Time": [middle], "flag": [1.0]})
+
+        result = DFInterpolator([ssc, other]).interpolate((start, end))
+        row = result.loc[result["Time"] == middle].iloc[0]
+
+        self.assertAlmostEqual(float(row["Longitude"]), 180.0, places=6)
+        self.assertLess(float(row["MLT"]), 0.1)
+
+    def test_noon_crossing_does_not_flip_to_midnight(self) -> None:
+        start = pd.Timestamp("2017-01-01 00:00:00")
+        end = start + pd.Timedelta(minutes=2)
+        middle = start + pd.Timedelta(minutes=1)
+        ssc = pd.DataFrame({"Time": [start, end], "Longitude": [350.0, 10.0], "L": [6.0, 6.1]})
+        other = pd.DataFrame({"Time": [middle], "flag": [1.0]})
+
+        result = DFInterpolator([ssc, other]).interpolate((start, end))
+        row = result.loc[result["Time"] == middle].iloc[0]
+
+        self.assertAlmostEqual(float(row["Longitude"]) % 360.0, 0.0, places=6)
+        self.assertAlmostEqual(float(row["MLT"]), 12.0, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()

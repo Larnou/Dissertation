@@ -18,9 +18,10 @@ class Instrument(StrEnum):
 
 class DerivedDataset(StrEnum):
     """
-    Стем производного parquet события (модель Shue, β).
+    Стем производного parquet события (OMNI после короткой интерполяции, Shue, β).
     """
 
+    OMNI_INTERPOLATED = "omn_interpolated"
     SHUE = "shue"
     BETA = "beta"
 

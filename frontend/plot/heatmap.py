@@ -91,7 +91,7 @@ def plot_beta_h_count_heatmap(
     work = data.loc[:, required].dropna()
     work = work[(work["beta"] >= 0.0) & (work["beta"] <= 1.5)]
     if work.empty:
-        raise ValueError("No paired beta and H data found for heatmap in 0 <= beta <= 10 range.")
+        raise ValueError("No paired beta and H data found for heatmap in 0 <= beta <= 1.5 range.")
 
     beta_values = work["beta"].to_numpy(dtype=float)
     h_values = work[h_parameter].to_numpy(dtype=float)

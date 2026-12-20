@@ -5,6 +5,7 @@
 import sys
 
 from loguru import logger
+from tqdm.auto import tqdm
 
 LOG_FORMAT = (
     "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
@@ -13,6 +14,14 @@ LOG_FORMAT = (
 )
 
 _configured = False
+
+
+def _tqdm_sink(message: str) -> None:
+    """
+    Пишет строку лога так, чтобы она не слипалась с текущим progress-bar.
+    """
+
+    tqdm.write(message, end="", file=sys.stdout)
 
 
 def setup_logging(level: str = "INFO") -> None:
@@ -25,9 +34,10 @@ def setup_logging(level: str = "INFO") -> None:
     normalized_level = level.strip().upper()
     logger.remove()
     logger.add(
-        sys.stdout,
+        _tqdm_sink,
         level=normalized_level,
         format=LOG_FORMAT,
+        colorize=True,
         backtrace=False,
         diagnose=False,
     )

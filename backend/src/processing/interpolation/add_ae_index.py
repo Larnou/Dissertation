@@ -1,31 +1,4 @@
-from pathlib import Path
-
 import pandas as pd
-
-
-def add_ae_index_to_available_data(
-    *,
-    ae_path: Path,
-    available_data_path: Path,
-    ae_column: str = "AE",
-) -> pd.DataFrame:
-    """
-    Adds Kyoto AE index values to available_data and overwrites available_data parquet.
-
-    The AE series is limited to the time range of available_data, interpolated onto
-    available_data["Time"], and saved back to `available_data_path`.
-    """
-
-    ae_path = Path(ae_path)
-    available_data_path = Path(available_data_path)
-
-    ae_data = pd.read_parquet(ae_path)
-    available_data = pd.read_parquet(available_data_path)
-
-    result = interpolate_ae_index(available_data=available_data, ae_data=ae_data, ae_column=ae_column)
-    result.reset_index(drop=True).to_parquet(available_data_path)
-
-    return result
 
 
 def interpolate_ae_index(
@@ -56,7 +29,9 @@ def interpolate_ae_index(
 
     time_start = result["Time"].min()
     time_end = result["Time"].max()
-    ae_working = ae_working[(ae_working["Time"] >= time_start) & (ae_working["Time"] <= time_end)]
+    # Соседние минутные отсчёты нужны, если край окна не совпадает с сеткой Kyoto.
+    margin = pd.Timedelta(minutes=2)
+    ae_working = ae_working[(ae_working["Time"] >= time_start - margin) & (ae_working["Time"] <= time_end + margin)]
     if ae_working.empty:
         raise ValueError(f"AE data does not overlap available_data time range: {time_start} — {time_end}")
 

@@ -75,7 +75,13 @@ class BetaModel:
         p_mag = self.magnetic_pressure_pa(b_mag)
 
         out = np.full_like(p_kin, np.nan, dtype=np.float64)
-        mask = b_mag > self.min_b_tesla
+        mask = (
+            (b_mag > self.min_b_tesla)
+            & np.isfinite(p_kin)
+            & (p_kin >= 0.0)
+            & np.isfinite(p_mag)
+            & (p_mag > 0.0)
+        )
         out[mask] = p_kin[mask] / p_mag[mask]
 
         return out

@@ -26,9 +26,6 @@ FA_COLUMNS: tuple[str, ...] = (
     "V_f_meas",
     "V_a_meas",
     "V_r_meas",
-    "B_f_trend",
-    "B_a_trend",
-    "B_r_trend",
 )
 
 
@@ -41,6 +38,10 @@ def _to_utc_naive(series: pd.Series) -> pd.Series:
 
 
 def _align_filtered_and_fa(filtered: pd.DataFrame, fa_data: pd.DataFrame) -> pd.DataFrame:
+    """
+    Склеивает отфильтрованное окно с проекциями H/G/E/X/V по Time.
+    """
+
     prepared_filtered = filtered.copy()
     prepared_filtered["Time"] = _to_utc_naive(prepared_filtered["Time"])
     prepared_filtered = prepared_filtered.dropna(subset=["Time"]).drop_duplicates(subset=["Time"])
@@ -64,11 +65,23 @@ def build_prepared_dataset(
     use_noise: bool = True,
 ) -> pd.DataFrame:
     """
-    Build one H-ready dataset from interpolated data.
+    Считает H, G и проекции одного непрерывного окна available_data.
 
-    Output always contains at least `Time`, `L`, `MLT`, `H_*`, `G_*`.
-    It also keeps all filtered input columns plus FA projections/components (`E_*`, `X_*`, `B_*`).
+    Этапы окна:
+    1. Полосовой фильтр E и V.
+    2. Базис (f, a, r) по тренду B.
+    3. Проекции измеренного E, конвективного X = −V×B и скорости V.
+    4. Параметры H и G по компонентам этого базиса.
+
+    Колонки исходного окна сохраняются. К ним добавляются H_*, G_*,
+    E_*_meas, X_*_conv и V_*_meas.
+
+    Args:
+        dataset: один промежуток available_data.
+        config: окна фильтра и пороги шума.
+        use_noise: True — обнулять H и G ниже порога шума.
     """
+
     if dataset.empty:
         return dataset.copy()
 
@@ -95,6 +108,10 @@ def build_prepared_datasets(
     use_noise: bool = True,
     desc: str = "[prepare] расчёт H/G/X по интерполированным данным",
 ) -> list[pd.DataFrame]:
+    """
+    Обрабатывает список промежутков available_data независимо друг от друга.
+    """
+
     prepared_datasets: list[pd.DataFrame] = []
 
     for dataset in progress_bar(datasets, desc=desc):

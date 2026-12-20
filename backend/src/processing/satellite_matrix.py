@@ -15,16 +15,40 @@ class SatelliteMatrix:
 
 
     @staticmethod
-    def get_time_diff(dataframe: pd.DataFrame) -> list:
-        time_diff = [item.total_seconds() for item in dataframe['Time'].diff()]
-        time_diff[0] = time_diff[1]
-        return time_diff
+    def get_time_diff(dataframe: pd.DataFrame) -> np.ndarray:
+        """
+        Длительность шага, отнесённая к началу каждого интервала.
+
+        Сумма равна t_end - t_start. Первый интервал не дублируется.
+        """
+
+        count = len(dataframe)
+        dwell = np.zeros(count, dtype=float)
+        if count < 2:
+            return dwell
+
+        deltas = pd.to_datetime(dataframe["Time"]).diff().dt.total_seconds().to_numpy(dtype=float)
+        dwell[:-1] = deltas[1:]
+        return np.where(np.isfinite(dwell) & (dwell >= 0.0), dwell, 0.0)
+
+    def _add_dwell(self, matrix: np.ndarray, longitude: float, l_value: float, dwell_seconds: float) -> None:
+        if not np.isfinite(longitude) or not np.isfinite(l_value) or not np.isfinite(dwell_seconds):
+            return
+
+        mlt = ((float(longitude) + 180.0) % 360.0) / 15.0
+        mlt_index = math.floor(mlt)
+        l_index = math.floor(float(l_value))
+        if mlt_index == self.radian_range:
+            mlt_index = 0
+        if not (0 <= mlt_index < self.radian_range and 0 <= l_index < self.lshell_range):
+            return
+        matrix[l_index, mlt_index] += dwell_seconds
 
     # TODO: Написать сохранение матриц в файл
 
     def get_availability_matrix(self, periods: list, corrector = True):
         # Создаём матрицу для заполнения
-        availability_matrix = np.zeros((self.lshell_range, self.radian_range), dtype = int)
+        availability_matrix = np.zeros((self.lshell_range, self.radian_range), dtype=float)
 
         # Обход по каждой паре start-end в periods
         for period in progress_bar(
@@ -36,20 +60,21 @@ class SatelliteMatrix:
 
             time_column = self.satellite_dataframe['Time']
             time_range = (time_column >= start) & (time_column <= end)
-            availability_data = self.satellite_dataframe.loc[time_range].reset_index(drop = True)
+            availability_data = (
+                self.satellite_dataframe.loc[time_range]
+                .sort_values("Time")
+                .reset_index(drop=True)
+            )
 
-            # список разности времени нахождения между значениями
             satellite_time_diff = self.get_time_diff(availability_data)
 
-            # Получение координат на плоскости L-MLT
             for i in range(len(availability_data)):
-                # перевод широты в правильные значения (отличается на pi)
-                longitude = (availability_data['Longitude'][i] + 180) % 360
-
-                # определение координат ячейки для заполнения данных
-                radian_ind = math.floor(longitude // 15)
-                lshell_ind = math.floor(availability_data['L'][i])
-                availability_matrix[lshell_ind][radian_ind] += satellite_time_diff[i]
+                self._add_dwell(
+                    availability_matrix,
+                    availability_data["Longitude"].iloc[i],
+                    availability_data["L"].iloc[i],
+                    satellite_time_diff[i],
+                )
 
 
 
@@ -82,22 +107,20 @@ class SatelliteMatrix:
     def get_satellite_matrix(self):
 
         # создание матрицы нужной размерности под полярный график
-        satellite_matrix = np.zeros((self.lshell_range, self.radian_range), dtype = int)
-        # список разности времени нахождения между значениями
-        satellite_time_diff = self.get_time_diff(self.satellite_dataframe)
-
+        satellite_matrix = np.zeros((self.lshell_range, self.radian_range), dtype=float)
+        orbit = self.satellite_dataframe.sort_values("Time").reset_index(drop=True)
+        satellite_time_diff = self.get_time_diff(orbit)
 
         for i in progress_bar(
-            range(len(self.satellite_dataframe)),
+            range(len(orbit)),
             desc="[matrix] подсчёт матрицы орбитального времени",
         ):
-            # перевод широты в правильные значения (отличается на pi)
-            longitude = (self.satellite_dataframe['Longitude'][i] + 180) % 360
-
-            # определение координат ячейки для заполнения данных
-            radian_ind = math.floor(longitude // 15)
-            lshell_ind = math.floor(self.satellite_dataframe['L'][i])
-            satellite_matrix[lshell_ind][radian_ind] += satellite_time_diff[i]
+            self._add_dwell(
+                satellite_matrix,
+                orbit["Longitude"].iloc[i],
+                orbit["L"].iloc[i],
+                satellite_time_diff[i],
+            )
 
 
         # перевод полученного времени в часы

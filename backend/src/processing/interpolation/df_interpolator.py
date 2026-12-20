@@ -8,7 +8,24 @@ logger = get_logger()
 class DFInterpolator:
 
     def __init__(self, dataframes: list[pd.DataFrame]):
-        self.dataframes = dataframes
+        """
+        Готовит таблицы один раз: время в UTC без пояса, без пустых меток.
+
+        Args:
+            dataframes: исходные ряды с колонкой Time.
+        """
+
+        self.dataframes = [self._prepare_dataframe(dataframe) for dataframe in dataframes]
+
+    @classmethod
+    def _prepare_dataframe(cls, dataframe: pd.DataFrame) -> pd.DataFrame:
+        """
+        Копирует таблицу и приводит Time к единому виду для нарезки окон.
+        """
+
+        working = dataframe.copy()
+        working["Time"] = cls.to_utc_time(working["Time"])
+        return working.dropna(subset=["Time"]).reset_index(drop=True)
 
     @staticmethod
     def to_utc_time(series: pd.Series) -> pd.Series:
@@ -36,11 +53,9 @@ class DFInterpolator:
 
         # Ограничение по времени для каждого датасета
         for dataframe in self.dataframes:
-            working = dataframe.copy()
-            working["Time"] = self.to_utc_time(working["Time"])
-            working = working.dropna(subset=["Time"])
-
-            chunk = working[(working["Time"] >= overlap_start) & (working["Time"] <= overlap_end)].reset_index(drop=True)
+            chunk = dataframe[
+                (dataframe["Time"] >= overlap_start) & (dataframe["Time"] <= overlap_end)
+            ].reset_index(drop=True)
             corrected_datasets.append(chunk)
 
         return corrected_datasets
@@ -76,24 +91,55 @@ class DFInterpolator:
 
 
     @staticmethod
+    def _unwrap_longitude(data: pd.DataFrame) -> pd.DataFrame:
+        """
+        Разворачивает долготу GSM, чтобы линейная интерполяция не пересекала разрез 0/360°.
+
+        Результат может лежать вне [0, 360). NaN сохраняются.
+        """
+
+        if "Longitude" not in data.columns:
+            return data
+
+        result = data.copy()
+        radians = np.deg2rad(result["Longitude"].to_numpy(dtype=np.float64))
+        valid = np.isfinite(radians)
+        if int(np.count_nonzero(valid)) >= 2:
+            radians[valid] = np.unwrap(radians[valid])
+        result["Longitude"] = np.rad2deg(radians)
+        return result
+
+    @staticmethod
     def update_longitude_and_mlt(data: pd.DataFrame) -> pd.DataFrame:
-        longitude = np.deg2rad(data["Longitude"])
-        longitude[~np.isnan(longitude)] = np.unwrap(longitude[~np.isnan(longitude)])
-        data["Longitude"] = np.rad2deg(longitude) % 360
-        data["MLT"] = ((data["Longitude"].to_numpy() + 180.0) % 360.0) / 15.0
-        return data
+        """
+        Сворачивает долготу в [0, 360) и заново считает MLT.
+
+        MLT не интерполируется отдельно: иначе переход через полночь даёт полдень.
+        """
+
+        if "Longitude" not in data.columns:
+            return data
+
+        result = data.copy()
+        longitude = result["Longitude"].to_numpy(dtype=np.float64)
+        wrapped = np.mod(longitude, 360.0)
+        result["Longitude"] = wrapped
+        result["MLT"] = np.mod(wrapped + 180.0, 360.0) / 15.0
+        return result
 
 
     def interpolate(self, overlap) -> pd.DataFrame:
         data = self.merge_on_time_axis(overlap=overlap)
-        data = self.update_longitude_and_mlt(data)
+        data = self._unwrap_longitude(data)
+        if "MLT" in data.columns:
+            data = data.drop(columns=["MLT"])
 
-        # Проводим интерполяцию всех данных (необходимо обновить индекс из-за особенностей работы с колонкой времени)
+        # Интерполяция по времени: общая ось — объединение меток разных приборов.
         data = data.set_index("Time")
-        data = data.interpolate(method="linear", limit_direction="both")
+        data = data.interpolate(method="time", limit_area="inside")
         data = data.reset_index()
 
-        return data.reset_index(drop=True)
+        return self.update_longitude_and_mlt(data).reset_index(drop=True)
 
 
     def interpolate_many(self, overlaps):
