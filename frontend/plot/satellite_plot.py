@@ -1,10 +1,15 @@
-import math
 from dataclasses import dataclass
+import math
 from pathlib import Path
 
+from matplotlib.colors import AsinhNorm, Normalize
+from matplotlib.patches import Circle, Patch, Wedge
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import AsinhNorm, Normalize
+
+MISSING_CELL_COLOR = "grey"
+MISSING_CELL_ALPHA = 0.5
+MISSING_CELL_LABEL = "нет данных"
 
 
 @dataclass(slots=True)
@@ -107,24 +112,32 @@ class SatellitePlot:
         title: str,
         max_lshell: int,
         *,
+        panel_title: str = "",
         norm: Normalize | AsinhNorm | None = None,
         cmap_name: str = "turbo",
-    ) -> None:
+        annotate_scale: bool = False,
+        compact_labels: bool = False,
+        draw_colorbar: bool = True,
+    ):
         cmap = plt.get_cmap(cmap_name, bins).copy()
         matrix = np.array(data_matrix, copy=True, dtype=float)
         matrix[matrix == -1] = np.nan  # sentinel for cells without data
 
         if norm is None:
             norm = Normalize(np.nanmin(ticks), np.nanmax(ticks))
-        cmap.set_bad(color="grey", alpha=0.5)
+        cmap.set_bad(color=MISSING_CELL_COLOR, alpha=MISSING_CELL_ALPHA)
         color_mesh = ax.pcolormesh(theta, radius, matrix, cmap=cmap, norm=norm)
 
         extend = "both" if isinstance(norm, AsinhNorm) else "neither"
-        colorbar = fig.colorbar(color_mesh, orientation="vertical", pad=0.1, extend=extend)
-        colorbar.ax.tick_params(labelsize=12)
-        if ticks is not None:
-            colorbar.set_ticks(ticks)
-        colorbar.set_label(title, rotation=270, labelpad=20, size=12)
+        if draw_colorbar:
+            colorbar = fig.colorbar(color_mesh, ax=ax, orientation="vertical", pad=0.08, shrink=0.72, extend=extend)
+            colorbar.ax.tick_params(labelsize=12)
+            if ticks is not None:
+                colorbar.set_ticks(ticks)
+            if title:
+                colorbar.set_label(title, rotation=270, labelpad=20, size=12)
+        if panel_title:
+            ax.set_title(panel_title, size=14, pad=12)
 
         samples_per_sector = max(int(360 / self.mlt_bins), 2)
         for r_index in range(len(radius) - 1):
@@ -146,8 +159,116 @@ class SatellitePlot:
         ax.grid(color="#383838", linestyle="--", linewidth=1)
         self._realign_polar_xticks(ax)
 
-        center_circle = plt.Circle((0.0, 0.0), self.min_lshell, transform=ax.transData._b, color="white", alpha=1, zorder=2)
+        center_circle = Circle(
+            (0.0, 0.0),
+            self.min_lshell,
+            transform=ax.transData._b,
+            color="white",
+            alpha=1,
+            zorder=2,
+        )
         ax.add_artist(center_circle)
+        self._draw_day_night_marker(ax)
+        if annotate_scale:
+            self._annotate_polar_scale(ax, max_lshell, compact=compact_labels)
+        return color_mesh
+
+    def _annotate_polar_scale(self, ax, max_lshell: int, *, compact: bool = False) -> None:
+        """
+        Подписывает шкалы полярного графика: MLT по кругу и границы в Re.
+
+        Args:
+            ax: полярные оси.
+            max_lshell: внешняя граница L, Re.
+            compact: меньший шрифт для сводного рисунка.
+        """
+
+        font = 9 if compact else 12
+        ax.text(
+            1.5 * np.pi,
+            self.min_lshell * 0.72,
+            f"{self.min_lshell} Re",
+            ha="center",
+            va="center",
+            fontsize=font,
+            zorder=5,
+            clip_on=False,
+        )
+        ax.text(
+            1.5 * np.pi + 0.42,
+            max_lshell + (1.35 if compact else 1.85),
+            f"{max_lshell} Re",
+            ha="center",
+            va="center",
+            fontsize=font,
+            clip_on=False,
+        )
+        ax.text(
+            0.5,
+            -0.16 if compact else -0.12,
+            "MLT",
+            transform=ax.transAxes,
+            ha="center",
+            va="top",
+            fontsize=font + 1,
+            clip_on=False,
+        )
+
+    @staticmethod
+    def add_missing_data_legend(fig, *, compact: bool = False) -> None:
+        """
+        Добавляет обозначение серой ячейки: в ней нет данных.
+
+        Args:
+            fig: фигура, на которую ставится легенда.
+            compact: меньший шрифт для сводного рисунка.
+        """
+
+        fig.legend(
+            handles=[
+                Patch(
+                    facecolor=MISSING_CELL_COLOR,
+                    edgecolor="none",
+                    alpha=MISSING_CELL_ALPHA,
+                    label=MISSING_CELL_LABEL,
+                )
+            ],
+            loc="lower left",
+            bbox_to_anchor=(0.02, 0.01),
+            frameon=False,
+            fontsize=9 if compact else 12,
+        )
+
+    def _draw_day_night_marker(self, ax) -> None:
+        """
+        Рисует в центре полузакрашенный круг дня и ночи.
+
+        Светлая половина смотрит на полдень, 12 MLT, тёмная — на полночь, 00 MLT.
+        """
+
+        radius = self.min_lshell * 0.40
+        day_side = Circle(
+            (0.0, 0.0),
+            radius,
+            transform=ax.transData._b,
+            facecolor="white",
+            edgecolor="black",
+            linewidth=1.1,
+            zorder=3,
+        )
+        night_side = Wedge(
+            (0.0, 0.0),
+            radius,
+            270,
+            90,
+            transform=ax.transData._b,
+            facecolor="black",
+            edgecolor="black",
+            linewidth=1.1,
+            zorder=4,
+        )
+        ax.add_artist(day_side)
+        ax.add_artist(night_side)
 
     def _plot_single(
         self,
@@ -159,6 +280,10 @@ class SatellitePlot:
         figure_size: tuple[float, float] = (9, 8),
         value_scale: float = 1.0,
         color_norm: str = "linear",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        cmap_name: str = "turbo",
+        annotate_scale: bool = False,
     ):
         max_lshell = min(max_lshell, self.lshell_range)
         radial_bins = max_lshell - self.min_lshell
@@ -173,10 +298,13 @@ class SatellitePlot:
             ticks = None
             bins = 256
             cmap_name = "coolwarm"
+        elif vmin is not None and vmax is not None:
+            ticks = np.linspace(vmin, vmax, 6)
+            bins = (len(ticks) - 1) * bins_multiplier
+            norm = Normalize(vmin, vmax)
         else:
             norm = None
             ticks, bins = self._colorbar_ticks(clipped, bins_multiplier=bins_multiplier)
-            cmap_name = "turbo"
 
         fig = plt.figure(figsize=figure_size, layout="constrained")
         ax = fig.add_subplot(111, polar=True)
@@ -192,6 +320,7 @@ class SatellitePlot:
             max_lshell,
             norm=norm,
             cmap_name=cmap_name,
+            annotate_scale=annotate_scale,
         )
         return fig
 
@@ -213,6 +342,11 @@ class SatellitePlot:
         figure_size: tuple[float, float] = (9, 8),
         value_scale: float = 1.0,
         color_norm: str = "linear",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        cmap_name: str = "turbo",
+        annotate_scale: bool = False,
+        missing_legend: bool = False,
     ) -> None:
         fig = self._plot_single(
             np.asarray(matrix),
@@ -222,9 +356,17 @@ class SatellitePlot:
             figure_size=figure_size,
             value_scale=value_scale,
             color_norm=color_norm,
+            vmin=vmin,
+            vmax=vmax,
+            cmap_name=cmap_name,
+            annotate_scale=annotate_scale,
         )
+        if missing_legend:
+            self.add_missing_data_legend(fig)
         if output_path is not None:
-            fig.savefig(output_path, dpi=300)
+            resolved_output = Path(output_path)
+            resolved_output.parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(resolved_output, dpi=300, bbox_inches="tight")
         if show and self._can_show_interactive():
             plt.show(block=True)
         else:

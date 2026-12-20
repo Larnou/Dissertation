@@ -6,21 +6,18 @@ import pandas as pd
 
 
 def plot_meas_vs_conv_with_regression(
-    parquet_path: str | Path,
+    data: pd.DataFrame,
     component: str,
     show: bool = True,
     output_path: str | Path | None = None,
 ) -> float:
-    resolved_parquet_path = Path(parquet_path).expanduser().resolve()
-    if not resolved_parquet_path.exists():
-        raise FileNotFoundError(f"Parquet file not found: {resolved_parquet_path}")
-
     column_x = f"X_{component}_conv"
     column_y = f"E_{component}_meas"
+    missing = [column for column in (column_x, column_y) if column not in data.columns]
+    if missing:
+        raise KeyError(f"Required columns are missing: {missing}")
 
-    dataframe = pd.read_parquet(resolved_parquet_path)
-    pair_data = dataframe[[column_x, column_y]].dropna()
-
+    pair_data = data[[column_x, column_y]].dropna()
     x_values = np.abs(pair_data[column_x].to_numpy(dtype=float))
     y_values = np.abs(pair_data[column_y].to_numpy(dtype=float))
 

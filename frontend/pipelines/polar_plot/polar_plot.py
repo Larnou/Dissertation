@@ -43,31 +43,25 @@ def show_plot(
     component: str,
     reducer: str,
     save_image: bool = False,
+    show: bool = True,
 ) -> None:
     resolver = paths(config)
     matrix_path = build_path(config, parameter, component, reducer)
     matrix = read_distribution_matrix(matrix_path)
-    print(f"Using matplotlib backend: {matplotlib.get_backend()}")
-    print("Opening interactive plot window...")
-
     output_path = None
     if save_image and parameter != "Beta":
         output_path = resolver.image(f"polar_{parameter}_{component}_{reducer}")
     elif save_image and parameter == "Beta":
         output_path = resolver.image(f"polar_{parameter}_{reducer}")
 
-    value_scale = 1e9 if parameter == "J" else 1.0
-    color_norm = "asinh" if parameter == "J" else "linear"
-    unit_suffix = " [nA/m²]" if parameter == "J" else ""
     plotter = SatellitePlot(min_lshell=4)
+    title_key = parameter if parameter == "Beta" else f"{parameter}_{component}"
     plotter.draw_polar_plot(
         matrix,
         max_lshell=min(16, matrix.shape[0]),
-        title=f"{resolver.satellite_id} {parameter}_{component}_{reducer}{unit_suffix}",
+        title=f"{resolver.satellite_id} {title_key}_{reducer}",
         output_path=output_path,
-        show=True,
-        value_scale=value_scale,
-        color_norm=color_norm,
+        show=show,
     )
 
 
@@ -75,7 +69,7 @@ def main() -> None:
     config = get_config()
     show_plot(
         config=config,
-        parameter="J",
+        parameter="H",
         component="a",
         reducer="mean",
         save_image=True,

@@ -6,7 +6,7 @@ import pandas as pd
 
 from backend.src.config import get_config
 from backend.src.config.schemas import AppConfig
-from backend.src.io.paths import EventDataset, paths
+from backend.src.io.paths import paths
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -26,7 +26,17 @@ def show_plot(
     show: bool = True,
 ) -> Path:
     resolver = paths(config)
-    prepared_data = pd.read_parquet(resolver.dataset(EventDataset.PREPARED))
+    normalized_component = component.lower()
+    prepared_data = pd.read_parquet(
+        resolver.distribution_samples(),
+        columns=[
+            "Time",
+            f"E_{normalized_component}_meas",
+            f"V_{normalized_component}_meas",
+            f"X_{normalized_component}_conv",
+            f"H_{normalized_component}",
+        ],
+    )
 
     output_path = None
     if save_image:

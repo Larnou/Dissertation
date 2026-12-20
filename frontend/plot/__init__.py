@@ -3,6 +3,7 @@ from frontend.plot.ae_kyoto import plot_ae_daily
 from frontend.plot.ae_symh_kyoto import plot_ae_symh_daily
 from frontend.plot.symh_kyoto import plot_symh_daily
 from frontend.plot.availability_periods import plot_availability_periods, read_periods, read_time_series
+from frontend.plot.availability_polar import plot_availability_overview, plot_availability_polar
 from frontend.plot.dynamic import (
     plot_ae_dynamics,
     plot_ae_hg_component_daily,
@@ -14,9 +15,9 @@ from frontend.plot.global_histogram import show_hist_sectors, show_hist_sectors_
 from frontend.plot.heatmap import (
     plot_beta_h_count_heatmap,
     plot_beta_heatmap,
+    plot_beta_heatmap_from_matrix,
+    plot_count_heatmap_from_grid,
     plot_h_g_count_heatmap,
-    plot_j_g_count_heatmap,
-    plot_j_h_count_heatmap,
 )
 from frontend.plot.hg_scatter import plot_h_vs_g_components_scatter
 from frontend.plot.h_range import plot_h_parameter_range
@@ -32,6 +33,8 @@ __all__ = [
     "plot_ae_histogram",
     "plot_ae_histogram_inside_h_range",
     "plot_availability_periods",
+    "plot_availability_overview",
+    "plot_availability_polar",
     "plot_ae_dynamics",
     "plot_ae_hg_component_daily",
     "plot_ae_hg_component_rolling",
@@ -41,9 +44,9 @@ __all__ = [
     "show_hist_sectors_from_long",
     "plot_beta_h_count_heatmap",
     "plot_beta_heatmap",
+    "plot_beta_heatmap_from_matrix",
+    "plot_count_heatmap_from_grid",
     "plot_h_g_count_heatmap",
-    "plot_j_g_count_heatmap",
-    "plot_j_h_count_heatmap",
     "plot_h_vs_g_components_scatter",
     "plot_h_parameter_range",
     "plot_meas_vs_conv_with_regression",

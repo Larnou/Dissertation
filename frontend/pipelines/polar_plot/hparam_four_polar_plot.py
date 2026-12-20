@@ -35,7 +35,7 @@ def build_paths(
 
     resolver = paths(config)
     distribution_parameter = DistributionParameter(parameter)
-    resolved_component = Component(component)
+    resolved_component = None if distribution_parameter is DistributionParameter.BETA else Component(component)
     return (
         resolver.distribution_map(distribution_parameter, Reducer(reducers[0]), component=resolved_component),
         resolver.distribution_map(distribution_parameter, Reducer(reducers[1]), component=resolved_component),

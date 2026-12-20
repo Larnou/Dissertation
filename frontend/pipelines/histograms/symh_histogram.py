@@ -6,7 +6,7 @@ import pandas as pd
 
 from backend.src.config import get_config
 from backend.src.config.schemas import AppConfig
-from backend.src.io.paths import EventDataset, paths
+from backend.src.io.paths import paths
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -25,14 +25,14 @@ def show_plot(
     show: bool = True,
 ) -> Path:
     resolver = paths(config)
-    available_data = pd.read_parquet(resolver.dataset(EventDataset.AVAILABLE))
+    samples = pd.read_parquet(resolver.distribution_samples(), columns=["SYMH"])
 
     output_path = None
     if save_image:
         output_path = resolver.image("hist_symh_index")
 
     return plot_symh_histogram(
-        data=available_data,
+        data=samples,
         bins=bins,
         smooth_window=smooth_window,
         output_path=output_path,

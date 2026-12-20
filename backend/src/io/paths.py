@@ -18,6 +18,7 @@ from backend.src.io.names import (
     Instrument,
     KyotoIndex,
     Reducer,
+    distribution_parameter_key,
 )
 
 __all__ = [
@@ -42,6 +43,8 @@ PERIODS_DIRNAME = "periods"
 MATRICES_DIRNAME = "matrices"
 DISTRIBUTIONS_DIRNAME = "distributions"
 IMAGES_DIRNAME = "images"
+AVAILABILITY_IMAGES_DIRNAME = "availability"
+H_AND_G_IMAGES_DIRNAME = "h_and_g_plot"
 INTERSECTIONS_STEM = "intersections"
 
 
@@ -227,6 +230,22 @@ class PathResolver:
         return (self.event_dir / IMAGES_DIRNAME).resolve()
 
     @property
+    def availability_images_dir(self) -> Path:
+        """
+        Каталог полярных графиков доступности: .../images/availability/.
+        """
+
+        return (self.images_dir / AVAILABILITY_IMAGES_DIRNAME).resolve()
+
+    @property
+    def h_and_g_images_dir(self) -> Path:
+        """
+        Каталог теоретических графиков H и G: .../images/h_and_g_plot/.
+        """
+
+        return (self.images_dir / H_AND_G_IMAGES_DIRNAME).resolve()
+
+    @property
     def kyoto(self) -> KyotoPaths:
         """
         Пути Kyoto WDC; не привязаны к событию.
@@ -254,6 +273,16 @@ class PathResolver:
 
         return (self.periods_dir / f"{source}_availability_periods.csv").resolve()
 
+    def availability_map(self, source: str) -> Path:
+        """
+        CSV карты доступности источника на сетке L-MLT, доля от 0 до 1.
+
+        Args:
+            source: стем источника или intersections.
+        """
+
+        return (self.distributions_dir / f"availability_{source}.csv").resolve()
+
     def intersection_periods(self) -> Path:
         """
         CSV пересечения интервалов всех источников: .../periods/intersections_availability_periods.csv.
@@ -261,22 +290,30 @@ class PathResolver:
 
         return (self.periods_dir / f"{INTERSECTIONS_STEM}_availability_periods.csv").resolve()
 
-    def distribution_raw_long(self, parameter: DistributionParameter, component: Component) -> Path:
+    def distribution_raw_long(
+        self,
+        parameter: DistributionParameter,
+        component: Component | None = None,
+    ) -> Path:
         """
         Long-parquet сырых значений в ячейках сетки.
 
-        Имя файла: distribution_raw_long_{parameter}_{component}.parquet в matrices/.
+        Для H и G имя файла — distribution_raw_long_{parameter}_{component}.parquet.
+        Для Beta компонента не нужна: distribution_raw_long_Beta.parquet.
 
         Args:
-            parameter: величина на сетке (H, G, J, Beta).
-            component: ось field-aligned базиса.
+            parameter: величина на сетке (H, G, Beta).
+            component: ось field-aligned базиса; обязательна для H и G.
+
+        Raises:
+            ValueError: для H или G не передана component.
         """
 
-        return self.distribution_raw_long_by_key(f"{parameter}_{component}")
+        return self.distribution_raw_long_by_key(distribution_parameter_key(parameter, component))
 
     def distribution_raw_long_by_key(self, parameter_key: str) -> Path:
         """
-        Long-parquet сырых значений по ключу колонки: H_f, Beta, J_a.
+        Long-parquet сырых значений по ключу колонки: H_f, Beta.
 
         Args:
             parameter_key: имя колонки из Distributions.build_maps.
@@ -294,36 +331,98 @@ class PathResolver:
         """
         CSV сводного распределения на сетке L-MLT.
 
-        Для H, G и J имя файла — distribution_{parameter}_{component}_{reducer}.csv.
+        Для H и G имя файла — distribution_{parameter}_{component}_{reducer}.csv.
         Для Beta компонента не нужна: distribution_Beta_{reducer}.csv.
 
         Args:
             parameter: величина на сетке.
             reducer: способ агрегации в ячейке.
-            component: ось базиса; обязательна для H, G и J.
+            component: ось базиса; обязательна для H и G.
 
         Raises:
-            ValueError: для H, G или J не передана component.
+            ValueError: для H или G не передана component.
         """
 
-        if parameter is DistributionParameter.BETA:
-            file_name = f"distribution_{parameter}_{reducer}.csv"
-        elif component is None:
-            raise ValueError(f"component is required for parameter {parameter}")
-        else:
-            file_name = f"distribution_{parameter}_{component}_{reducer}.csv"
-        return (self.distributions_dir / file_name).resolve()
+        return self.distribution_map_by_key(distribution_parameter_key(parameter, component), reducer)
 
     def distribution_map_by_key(self, parameter_key: str, reducer: Reducer) -> Path:
         """
         CSV распределения по ключу колонки из Distributions.build_maps.
 
         Args:
-            parameter_key: имя колонки, например H_f, Beta, J_a.
+            parameter_key: имя колонки, например H_f, Beta.
             reducer: способ агрегации в ячейке.
         """
 
         return (self.distributions_dir / f"distribution_{parameter_key}_{reducer}.csv").resolve()
+
+    def distribution_count_map(
+        self,
+        parameter: DistributionParameter,
+        component: Component | None = None,
+    ) -> Path:
+        """
+        CSV числа точек в ячейках L-MLT для выбранной величины.
+
+        Args:
+            parameter: величина на сетке.
+            component: ось базиса; обязательна для H и G.
+        """
+
+        return self.distribution_count_map_by_key(distribution_parameter_key(parameter, component))
+
+    def distribution_count_map_by_key(self, parameter_key: str) -> Path:
+        """
+        CSV числа точек по ключу колонки: distribution_{key}_count.csv.
+
+        Args:
+            parameter_key: имя колонки, например H_f, Beta.
+        """
+
+        return (self.distributions_dir / f"distribution_{parameter_key}_count.csv").resolve()
+
+    def distribution_sample_count_map(self) -> Path:
+        """
+        CSV числа строк prepared_data в ячейках L-MLT: distribution_N.csv.
+        """
+
+        return (self.distributions_dir / "distribution_N.csv").resolve()
+
+    def distribution_dwell_map(self) -> Path:
+        """
+        CSV времени пребывания prepared_data в ячейках L-MLT, часы.
+        """
+
+        return (self.distributions_dir / "distribution_dwell_hours.csv").resolve()
+
+    def distribution_samples(self) -> Path:
+        """
+        Узкая таблица prepared_data для гистограмм, фильтров по H и scatter.
+        """
+
+        return (self.matrices_dir / "distribution_samples.parquet").resolve()
+
+    def heatmap_counts(self, x_key: str, y_key: str) -> Path:
+        """
+        Parquet сетки счётчиков парной тепловой карты.
+
+        Args:
+            x_key: величина по горизонтали, например G_a или beta.
+            y_key: величина по вертикали, например H_a.
+        """
+
+        return (self.matrices_dir / f"heatmap_counts_{x_key}__{y_key}.parquet").resolve()
+
+    def heatmap_edges(self, x_key: str, y_key: str) -> Path:
+        """
+        JSON границ бинов парной тепловой карты.
+
+        Args:
+            x_key: величина по горизонтали.
+            y_key: величина по вертикали.
+        """
+
+        return (self.matrices_dir / f"heatmap_edges_{x_key}__{y_key}.json").resolve()
 
     def image(self, stem: str, *, suffix: str = ".png") -> Path:
         """
@@ -335,3 +434,25 @@ class PathResolver:
         """
 
         return (self.images_dir / f"{stem}{suffix}").resolve()
+
+    def availability_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG графика доступности: .../images/availability/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.availability_images_dir / f"{stem}{suffix}").resolve()
+
+    def h_and_g_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG теоретического графика H или G: .../images/h_and_g_plot/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.h_and_g_images_dir / f"{stem}{suffix}").resolve()

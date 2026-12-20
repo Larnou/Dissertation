@@ -7,7 +7,7 @@ import pandas as pd
 
 from backend.src.config import get_config
 from backend.src.config.schemas import AppConfig
-from backend.src.io.paths import EventDataset, paths
+from backend.src.io.paths import paths
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -16,47 +16,6 @@ if str(PROJECT_ROOT) not in sys.path:
 matplotlib.use("TkAgg", force=True)
 
 from frontend.plot import plot_ae_histogram_inside_h_range
-
-
-def _to_utc_naive(series: pd.Series) -> pd.Series:
-    return (
-        pd.to_datetime(series, utc=True, errors="coerce")
-        .dt.tz_convert("UTC")
-        .dt.tz_localize(None)
-    )
-
-
-def build_ae_h_dataset(config: AppConfig, component: str) -> pd.DataFrame:
-    normalized_component = component.lower()
-    h_column = f"H_{normalized_component}"
-    resolver = paths(config)
-    available_data = pd.read_parquet(resolver.dataset(EventDataset.AVAILABLE))
-    if h_column in available_data.columns:
-        return available_data
-
-    required_available_columns = ("Time", "AE")
-    missing_available = [column for column in required_available_columns if column not in available_data.columns]
-    if missing_available:
-        raise KeyError(f"Required columns are missing in available_data: {missing_available}")
-
-    prepared_data = pd.read_parquet(resolver.dataset(EventDataset.PREPARED))
-    required_prepared_columns = ("Time", h_column)
-    missing_prepared = [column for column in required_prepared_columns if column not in prepared_data.columns]
-    if missing_prepared:
-        raise KeyError(f"Required columns are missing in prepared_data: {missing_prepared}")
-
-    ae_frame = available_data.loc[:, required_available_columns].copy()
-    ae_frame["Time"] = _to_utc_naive(ae_frame["Time"])
-    ae_frame = ae_frame.dropna(subset=["Time"]).drop_duplicates(subset=["Time"])
-
-    h_frame = prepared_data.loc[:, required_prepared_columns].copy()
-    h_frame["Time"] = _to_utc_naive(h_frame["Time"])
-    h_frame = h_frame.dropna(subset=["Time"]).drop_duplicates(subset=["Time"])
-
-    merged = ae_frame.merge(h_frame, on="Time", how="inner").sort_values("Time").reset_index(drop=True)
-    if merged.empty:
-        raise ValueError("No common timestamps found between available_data and prepared_data.")
-    return merged
 
 
 def _format_number_for_filename(value: float) -> str:
@@ -77,7 +36,8 @@ def show_plot(
     show: bool = True,
 ) -> Path:
     resolver = paths(config)
-    ae_h_data = build_ae_h_dataset(config, component=component)
+    h_column = f"H_{component.lower()}"
+    samples = pd.read_parquet(resolver.distribution_samples(), columns=[h_column, "AE"])
 
     output_path = None
     if save_image:
@@ -93,7 +53,7 @@ def show_plot(
         output_path = resolver.image(f"hist_ae_inside_H_{normalized_component}_{lower_part}_{upper_part}{suffix}")
 
     return plot_ae_histogram_inside_h_range(
-        data=ae_h_data,
+        data=samples,
         component=component,
         h_range=h_range,
         bins=bins,

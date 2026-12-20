@@ -53,7 +53,6 @@ class DistributionParameter(StrEnum):
 
     H = "H"
     G = "G"
-    J = "J"
     BETA = "Beta"
 
 
@@ -65,6 +64,32 @@ class Component(StrEnum):
     F = "f"
     A = "a"
     R = "r"
+
+
+def distribution_parameter_key(
+    parameter: DistributionParameter | str,
+    component: Component | str | None = None,
+) -> str:
+    """
+    Ключ колонки распределения: H_a, G_f или Beta.
+
+    Args:
+        parameter: величина H, G или Beta.
+        component: ось базиса; для Beta не нужна.
+
+    Returns:
+        Ключ вида H_f или Beta.
+
+    Raises:
+        ValueError: для H или G не передана компонента.
+    """
+
+    resolved = DistributionParameter(parameter)
+    if resolved is DistributionParameter.BETA:
+        return "Beta"
+    if component is None:
+        raise ValueError(f"component is required for parameter {resolved}")
+    return f"{resolved}_{Component(component)}"
 
 
 class Reducer(StrEnum):

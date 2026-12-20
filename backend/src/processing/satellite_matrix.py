@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 import pandas as pd
+
 from backend.src.log import progress_bar
 
 
@@ -36,15 +37,49 @@ class SatelliteMatrix:
             return
 
         mlt = ((float(longitude) + 180.0) % 360.0) / 15.0
-        mlt_index = math.floor(mlt)
+        self._add_dwell_mlt(matrix, mlt, l_value, dwell_seconds)
+
+    def _add_dwell_mlt(self, matrix: np.ndarray, mlt: float, l_value: float, dwell_seconds: float) -> None:
+        if not np.isfinite(mlt) or not np.isfinite(l_value) or not np.isfinite(dwell_seconds):
+            return
+
+        mlt_index = math.floor(float(mlt)) % self.radian_range
         l_index = math.floor(float(l_value))
-        if mlt_index == self.radian_range:
-            mlt_index = 0
-        if not (0 <= mlt_index < self.radian_range and 0 <= l_index < self.lshell_range):
+        if not (0 <= l_index < self.lshell_range):
             return
         matrix[l_index, mlt_index] += dwell_seconds
 
-    # TODO: Написать сохранение матриц в файл
+    def dwell_matrix_from_mlt(self, datasets: list[pd.DataFrame] | None = None) -> np.ndarray:
+        """
+        Считает время пребывания в ячейках L–MLT по колонкам Time, L и MLT.
+
+        Args:
+            datasets: непрерывные фрагменты ряда. Если не заданы, берётся вся таблица.
+
+        Returns:
+            Матрица 16×24 в часах. Пустая ячейка помечена −1.
+        """
+
+        dwell_matrix = np.zeros((self.lshell_range, self.radian_range), dtype=float)
+        fragments = datasets if datasets is not None else [self.satellite_dataframe]
+        for fragment in fragments:
+            if fragment.empty or len(fragment) < 2:
+                continue
+            orbit = fragment.sort_values("Time").reset_index(drop=True)
+            dwell_seconds = self.get_time_diff(orbit)
+            l_values = orbit["L"].to_numpy(dtype=float)
+            mlt_values = orbit["MLT"].to_numpy(dtype=float)
+            valid = np.isfinite(l_values) & np.isfinite(mlt_values) & np.isfinite(dwell_seconds) & (dwell_seconds > 0.0)
+            if not np.any(valid):
+                continue
+            l_index = np.floor(l_values[valid]).astype(int)
+            mlt_index = np.mod(np.floor(mlt_values[valid]).astype(int), self.radian_range)
+            in_grid = (l_index >= 0) & (l_index < self.lshell_range)
+            np.add.at(dwell_matrix, (l_index[in_grid], mlt_index[in_grid]), dwell_seconds[valid][in_grid])
+
+        dwell_matrix = dwell_matrix / 3600.0
+        dwell_matrix[dwell_matrix == 0] = -1.0
+        return dwell_matrix
 
     def get_availability_matrix(self, periods: list, corrector = True):
         # Создаём матрицу для заполнения
