@@ -7,9 +7,12 @@ from matplotlib.patches import Circle, Patch, Wedge
 import matplotlib.pyplot as plt
 import numpy as np
 
-MISSING_CELL_COLOR = "grey"
-MISSING_CELL_ALPHA = 0.5
-MISSING_CELL_LABEL = "нет данных"
+MISSING_CELL_COLOR = "#808080"
+MISSING_CELL_ALPHA = 1.0
+MISSING_CELL_LABEL = "Not visited"
+GRID_COLOR = "#383838"
+GRID_ALPHA = 0.30
+GRID_LINEWIDTH = 0.45
 
 
 @dataclass(slots=True)
@@ -146,7 +149,8 @@ class SatellitePlot:
                 r1, r2 = radius[r_index], radius[r_index + 1]
                 t_values = np.linspace(t1, t2, samples_per_sector)
                 value = matrix[r_index, theta_index]
-                ax.fill_between(t_values, r1, r2, color=cmap(norm(value)), alpha=1.0)
+                cell_color = MISSING_CELL_COLOR if np.isnan(value) else cmap(norm(value))
+                ax.fill_between(t_values, r1, r2, color=cell_color, alpha=1.0)
 
         ax.set_xticks(np.arange(0, 2.0 * np.pi, np.pi / 12.0))
         ax.set_yticks(np.arange(0, max_lshell, 1))
@@ -156,7 +160,7 @@ class SatellitePlot:
             size=14,
         )
         ax.set_yticklabels([])
-        ax.grid(color="#383838", linestyle="--", linewidth=1)
+        ax.grid(color=GRID_COLOR, linestyle="--", linewidth=GRID_LINEWIDTH, alpha=GRID_ALPHA)
         self._realign_polar_xticks(ax)
 
         center_circle = Circle(
@@ -205,8 +209,8 @@ class SatellitePlot:
         )
         ax.text(
             0.5,
-            -0.16 if compact else -0.12,
-            "MLT",
+            -0.16 if compact else -0.055,
+            "MLT (h)",
             transform=ax.transAxes,
             ha="center",
             va="top",
@@ -215,13 +219,14 @@ class SatellitePlot:
         )
 
     @staticmethod
-    def add_missing_data_legend(fig, *, compact: bool = False) -> None:
+    def add_missing_data_legend(fig, *, compact: bool = False, label: str = MISSING_CELL_LABEL) -> None:
         """
         Добавляет обозначение серой ячейки: в ней нет данных.
 
         Args:
             fig: фигура, на которую ставится легенда.
             compact: меньший шрифт для сводного рисунка.
+            label: текст легенды серой ячейки.
         """
 
         fig.legend(
@@ -229,8 +234,8 @@ class SatellitePlot:
                 Patch(
                     facecolor=MISSING_CELL_COLOR,
                     edgecolor="none",
-                    alpha=MISSING_CELL_ALPHA,
-                    label=MISSING_CELL_LABEL,
+                    alpha=1.0,
+                    label=label,
                 )
             ],
             loc="lower left",
@@ -347,6 +352,7 @@ class SatellitePlot:
         cmap_name: str = "turbo",
         annotate_scale: bool = False,
         missing_legend: bool = False,
+        missing_label: str = MISSING_CELL_LABEL,
     ) -> None:
         fig = self._plot_single(
             np.asarray(matrix),
@@ -362,7 +368,7 @@ class SatellitePlot:
             annotate_scale=annotate_scale,
         )
         if missing_legend:
-            self.add_missing_data_legend(fig)
+            self.add_missing_data_legend(fig, label=missing_label)
         if output_path is not None:
             resolved_output = Path(output_path)
             resolved_output.parent.mkdir(parents=True, exist_ok=True)

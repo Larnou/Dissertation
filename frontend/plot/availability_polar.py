@@ -83,6 +83,7 @@ def plot_availability_overview(
         colorbar = fig.colorbar(color_mesh, cax=colorbar_axis)
         colorbar.set_ticks(AVAILABILITY_TICKS)
         colorbar.ax.tick_params(labelsize=12)
+        colorbar.set_label("THEMIS-A data availability", rotation=270, labelpad=18, size=12)
 
     plotter.add_missing_data_legend(fig, compact=True)
     resolved_output = Path(output_path) if output_path is not None else Path("availability_overview.png")

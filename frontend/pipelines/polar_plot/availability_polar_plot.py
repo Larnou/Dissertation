@@ -42,7 +42,7 @@ def show_plot(
     output_path = resolver.availability_image(source) if save_image else None
     plot_availability_polar(
         matrix,
-        title=f"{resolver.satellite_id} {labels.get(source, source)} availability",
+        title=f"{resolver.satellite_id} {labels.get(source, source)} data availability",
         output_path=output_path,
         show=show,
     )

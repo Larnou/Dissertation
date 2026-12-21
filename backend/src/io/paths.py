@@ -45,6 +45,13 @@ DISTRIBUTIONS_DIRNAME = "distributions"
 IMAGES_DIRNAME = "images"
 AVAILABILITY_IMAGES_DIRNAME = "availability"
 H_AND_G_IMAGES_DIRNAME = "h_and_g_plot"
+COMPONENTS_IMAGES_DIRNAME = "components"
+HISTOGRAM_IMAGES_DIRNAME = "histogram"
+H_VS_G_IMAGES_DIRNAME = "h_vs_g"
+H_RANGE_IMAGES_DIRNAME = "h_range"
+H_INDEX_IMAGES_DIRNAME = "h_index"
+AE_SECTOR_IMAGES_DIRNAME = "ae_sector"
+H_PROB_IMAGES_DIRNAME = "h_prob"
 INTERSECTIONS_STEM = "intersections"
 
 
@@ -244,6 +251,62 @@ class PathResolver:
         """
 
         return (self.images_dir / H_AND_G_IMAGES_DIRNAME).resolve()
+
+    @property
+    def components_images_dir(self) -> Path:
+        """
+        Каталог полярных карт компонент: .../images/components/.
+        """
+
+        return (self.images_dir / COMPONENTS_IMAGES_DIRNAME).resolve()
+
+    @property
+    def histogram_images_dir(self) -> Path:
+        """
+        Каталог гистограмм компонент: .../images/histogram/.
+        """
+
+        return (self.images_dir / HISTOGRAM_IMAGES_DIRNAME).resolve()
+
+    @property
+    def h_vs_g_images_dir(self) -> Path:
+        """
+        Каталог графиков зависимости H от G: .../images/h_vs_g/.
+        """
+
+        return (self.images_dir / H_VS_G_IMAGES_DIRNAME).resolve()
+
+    @property
+    def h_range_images_dir(self) -> Path:
+        """
+        Каталог сравнений малых и больших H: .../images/h_range/.
+        """
+
+        return (self.images_dir / H_RANGE_IMAGES_DIRNAME).resolve()
+
+    @property
+    def h_index_images_dir(self) -> Path:
+        """
+        Каталог гистограмм и полярных карт AE и SYM-H при малом H: .../images/h_index/.
+        """
+
+        return (self.images_dir / H_INDEX_IMAGES_DIRNAME).resolve()
+
+    @property
+    def ae_sector_images_dir(self) -> Path:
+        """
+        Каталог гистограмм H и G при заданном AE: .../images/ae_sector/.
+        """
+
+        return (self.images_dir / AE_SECTOR_IMAGES_DIRNAME).resolve()
+
+    @property
+    def h_prob_images_dir(self) -> Path:
+        """
+        Каталог условных вероятностей H по AE и SYM-H: .../images/h_prob/.
+        """
+
+        return (self.images_dir / H_PROB_IMAGES_DIRNAME).resolve()
 
     @property
     def kyoto(self) -> KyotoPaths:
@@ -456,3 +519,80 @@ class PathResolver:
         """
 
         return (self.h_and_g_images_dir / f"{stem}{suffix}").resolve()
+
+    def component_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG полярной карты компоненты: .../images/components/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.components_images_dir / f"{stem}{suffix}").resolve()
+
+    def histogram_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG гистограммы: .../images/histogram/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.histogram_images_dir / f"{stem}{suffix}").resolve()
+
+    def h_vs_g_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG зависимости H от G: .../images/h_vs_g/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.h_vs_g_images_dir / f"{stem}{suffix}").resolve()
+
+    def h_range_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG сравнения областей H: .../images/h_range/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.h_range_images_dir / f"{stem}{suffix}").resolve()
+
+    def h_index_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG гистограммы или полярной карты индексов при малом H: .../images/h_index/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.h_index_images_dir / f"{stem}{suffix}").resolve()
+
+    def ae_sector_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG гистограммы H или G при заданном AE: .../images/ae_sector/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.ae_sector_images_dir / f"{stem}{suffix}").resolve()
+
+    def h_prob_image(self, stem: str, *, suffix: str = ".png") -> Path:
+        """
+        PNG условной вероятности H по индексу: .../images/h_prob/{stem}{suffix}.
+
+        Args:
+            stem: имя файла без расширения.
+            suffix: расширение, по умолчанию .png.
+        """
+
+        return (self.h_prob_images_dir / f"{stem}{suffix}").resolve()
